@@ -54,7 +54,7 @@ Never commit `.env`.
   Restarts keep your data.
 - Start over with fresh data: `flask --app app reset-db`.
 - Check your AI keys: `python -m shared.llm "Say hello"`.
-- Log in by picking any user (no passwords): **U01** is an organiser, **U03–U20** are participants.
+- Log in by picking any user (no passwords): **U01 & U02** is an organiser, **U03–U20** are participants.
 
 ## Team
 
