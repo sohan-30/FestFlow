@@ -8,6 +8,7 @@ from dotenv import load_dotenv
 from flask import Flask, g, session
 
 from shared.db import close_db, db_path, get_db, init_db
+from shared.errors import register_error_handlers
 from shared.queries import get_user, table_counts
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -51,6 +52,7 @@ def create_base_app():
                 g.user = user
 
     app.teardown_appcontext(close_db)
+    register_error_handlers(app)
 
     @app.context_processor
     def template_helpers():

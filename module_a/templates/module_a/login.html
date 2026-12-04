@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Log in{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-7 col-lg-5">
+    <div class="card">
+      <div class="card-body p-4">
+        <h1 class="h4 page-title">Log in to FestFlow</h1>
+
+        {% if current_user %}
+          <div class="alert alert-info py-2">
+            Logged in as <strong>{{ current_user.name }}</strong> ({{ current_user.role }}) — switch user below,
+            or <a href="{{ url_for('module_a.home') }}" class="alert-link">continue</a>.
+          </div>
+        {% endif %}
+
+        {% if users %}
+          <form method="post" action="{{ url_for('module_a.login') }}">
+            <input type="hidden" name="next" value="{{ next_url }}">
+            <div class="mb-3">
+              <label for="user_id" class="form-label">Who are you?</label>
+              <select class="form-select" id="user_id" name="user_id" required>
+                <option value="" selected disabled>Choose a user…</option>
+                {% for role, group in users|groupby('role') %}
+                  <optgroup label="{{ role|capitalize }}s">
+                    {% for u in group %}
+                      <option value="{{ u.user_id }}">{{ u.name }} ({{ u.user_id }})</option>
+                    {% endfor %}
+                  </optgroup>
+                {% endfor %}
+              </select>
+              <div class="form-text">Demo login: no password needed.</div>
+            </div>
+            <button type="submit" class="btn btn-primary w-100">Log in</button>
+          </form>
+        {% else %}
+          <div class="alert alert-warning mb-0">
+            No users in the database. Check <code>data/users.csv</code> and run
+            <code>flask --app app reset-db</code>.
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

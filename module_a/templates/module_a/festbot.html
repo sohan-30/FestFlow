@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% block title %}FestBot{% endblock %}
+{% block content %}
+<style>
+  .chat-log { height: 420px; overflow-y: auto; background: #f8f9fb; border-radius: .5rem; padding: 1rem; }
+  .chat-msg { display: flex; flex-direction: column; margin-bottom: .75rem; }
+  .chat-bubble { max-width: 85%; padding: .6rem .85rem; border-radius: .75rem; white-space: pre-wrap; }
+  .chat-user { align-items: flex-end; }
+  .chat-user .chat-bubble { background: var(--bs-primary); color: #fff; }
+  .chat-bot .chat-bubble { background: #fff; border: 1px solid #e3e6ec; }
+  .chat-error { align-items: flex-start; }
+  .chat-error .chat-bubble { background: #fdecec; color: #9b1c1c; border: 1px solid #f5c2c2; }
+  .chat-caption { font-size: .75rem; color: #6c757d; margin-top: .25rem; }
+</style>
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <h1 class="h3 page-title">FestBot</h1>
+    <p class="text-muted">Ask about events, timings, venues, fees and seats. Answers use live seat counts.</p>
+
+    <div class="card">
+      <div class="card-body">
+        <div id="chat-log" class="chat-log mb-3" aria-live="polite">
+          <div class="chat-empty text-muted small" id="chat-empty">Try one of the examples below.</div>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2 mb-3">
+          <button type="button" class="btn btn-sm btn-outline-primary chip">Which technical events on 13 Feb still have seats?</button>
+          <button type="button" class="btn btn-sm btn-outline-primary chip">Is Cloud 101 Workshop full?</button>
+          <button type="button" class="btn btn-sm btn-outline-primary chip">What's on 14 Feb afternoon?</button>
+        </div>
+
+        <form id="chat-form" class="d-flex gap-2 align-items-end">
+          <div class="flex-grow-1">
+            <label for="question" class="visually-hidden">Your question</label>
+            <textarea id="question" class="form-control" rows="2" maxlength="300"
+                      placeholder="Ask FestBot… (max 300 characters)"></textarea>
+          </div>
+          <button type="submit" id="send" class="btn btn-primary">
+            <span id="send-label">Send</span>
+            <span id="send-busy" class="d-none">
+              <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> FestBot is thinking…
+            </span>
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const ASK_URL = "{{ url_for('module_a.festbot_ask') }}";
+  const log = document.getElementById("chat-log");
+  const empty = document.getElementById("chat-empty");
+  const form = document.getElementById("chat-form");
+  const input = document.getElementById("question");
+  const send = document.getElementById("send");
+  let busy = false;
+
+  function setBusy(on) {
+    busy = on;
+    send.disabled = on;
+    document.getElementById("send-label").classList.toggle("d-none", on);
+    document.getElementById("send-busy").classList.toggle("d-none", !on);
+  }
+
+  // Every message is inserted with textContent, never innerHTML, so nothing from the AI or
+  // the user can ever run as HTML/JS on this page.
+  function bubble(kind, text, caption) {
+    if (empty) empty.remove();
+    const wrap = document.createElement("div");
+    wrap.className = "chat-msg chat-" + kind;
+    const body = document.createElement("div");
+    body.className = "chat-bubble";
+    body.textContent = text;
+    wrap.appendChild(body);
+    if (caption) {
+      const cap = document.createElement("div");
+      cap.className = "chat-caption";
+      cap.textContent = caption;
+      wrap.appendChild(cap);
+    }
+    log.appendChild(wrap);
+    log.scrollTop = log.scrollHeight;
+    return wrap;
+  }
+
+  function errorBubble(message, question) {
+    const wrap = bubble("error", message);
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "btn btn-sm btn-outline-danger mt-1";
+    retry.textContent = "Retry";
+    retry.addEventListener("click", function () {
+      if (busy) return;
+      wrap.remove();
+      ask(question, false);
+    });
+    wrap.appendChild(retry);
+  }
+
+  async function ask(question, echo) {
+    if (busy) return;
+    if (echo) bubble("user", question);
+    setBusy(true);
+    const controller = new AbortController();
+    const timer = setTimeout(function () { controller.abort(); }, 30000);
+    try {
+      const res = await fetch(ASK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: question }),
+        signal: controller.signal,
+      });
+      let data;
+      try { data = await res.json(); }
+      catch (e) { data = { ok: false, error: "Unexpected reply from the server. Please try again." }; }
+      if (data.ok) {
+        // Drop markdown bold markers (**text**); still inserted as plain text below.
+        bubble("bot", data.answer.replace(/\*\*/g, ""),"Answered by " + data.provider + " · live data at " + data.data_as_of);
+      } else {
+        errorBubble(data.error || "Something went wrong. Please try again.", question);
+      }
+    } catch (e) {
+      errorBubble(e.name === "AbortError"
+        ? "FestBot took too long (30 s). Please try again."
+        : "Network error — check your connection and try again.", question);
+    } finally {
+      clearTimeout(timer);
+      setBusy(false);
+      input.focus();
+    }
+  }
+
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    const question = input.value.trim();
+    if (question.length < 3) {
+      errorBubble("Please type a question (at least 3 characters).", question);
+      return;
+    }
+    input.value = "";
+    ask(question, true);
+  });
+
+  input.addEventListener("keydown", function (event) {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      form.requestSubmit();
+    }
+  });
+
+  document.querySelectorAll(".chip").forEach(function (chip) {
+    chip.addEventListener("click", function () { ask(chip.textContent.trim(), true); });
+  });
+})();
+</script>
+{% endblock %}
