@@ -1,0 +1,14 @@
+{# OWNER: B #}
+{% extends "base.html" %}
+{% block title %}Events{% endblock %}
+{% block content %}
+<h1 class="h3 page-title">Events</h1>
+<div class="todo-box">
+  <strong>TODO – owner B:</strong> searchable event catalogue. Filters: text search
+  (<code>q</code>), day, category and "only events with seats left" (<code>available=1</code>).
+  Each event card shows date/time, venue, fee, team size and seats left (from the
+  <code>event_seats</code> view) and links to <code>events.detail</code>.
+</div>
+<p class="text-muted small">Filters received:
+  q="{{ filters.q }}", day="{{ filters.day }}", category="{{ filters.category }}", available="{{ filters.available }}"</p>
+{% endblock %}

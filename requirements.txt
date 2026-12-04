@@ -1,0 +1,4 @@
+# OWNER: A
+flask
+requests
+python-dotenv

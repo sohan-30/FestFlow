@@ -1,0 +1,12 @@
+{# OWNER: C #}
+{% extends "base.html" %}
+{% block title %}Organiser dashboard{% endblock %}
+{% block content %}
+<h1 class="h3 page-title">Organiser dashboard</h1>
+<div class="todo-box">
+  <strong>TODO – owner C:</strong> table of every event with capacity, seats taken, seats left
+  (from <code>event_seats</code>) and checked-in count; a Chart.js chart of seats per event; and
+  per-event links to <code>organiser.edit_event</code> and <code>organiser.export_csv</code>.
+</div>
+<a class="btn btn-primary" href="{{ url_for('organiser.new_event') }}">New event</a>
+{% endblock %}

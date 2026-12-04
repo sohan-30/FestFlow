@@ -1,0 +1,18 @@
+{# OWNER: C #}
+{% extends "base.html" %}
+{% block title %}Check-in desk{% endblock %}
+{% block content %}
+<h1 class="h3 page-title">Check-in desk</h1>
+<div class="todo-box">
+  <strong>TODO – owner C:</strong> enter a ticket ID (registration ID, e.g. R004) to check the team
+  in; show success/failure; show the live attendance count and the most recent check-ins.
+</div>
+<form method="post" action="{{ url_for('checkin.check') }}" class="row g-2" style="max-width: 420px">
+  <div class="col">
+    <input class="form-control" name="registration_id" placeholder="Ticket ID, e.g. R004" required>
+  </div>
+  <div class="col-auto">
+    <button type="submit" class="btn btn-primary">Check in (stub)</button>
+  </div>
+</form>
+{% endblock %}

@@ -1,0 +1,7 @@
+# OWNER: A
+.env
+instance/
+*.db
+__pycache__/
+venv/
+.venv/
