@@ -2,20 +2,16 @@
 import csv
 import io
 import json
-import os
 import re
 from datetime import datetime
 
-from flask import Response, abort, flash, jsonify, redirect, render_template, request, url_for
+from flask import Response, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
-import core.llm as core_llm
-from core.auth import current_user, role_required
-from core.db import get_db
-from core.llm import call_llm, parse_json_reply
+from shared.auth import login_required, role_required
+from shared.db import get_db, next_id, transaction
+from shared.llm import call_llm, parse_json_reply
 
-from . import organiser_bp
-
-DEFAULT_AI_WRITER_MODEL = "gemini-3.5-flash-lite"
+from . import module_c_bp
 
 COMMON_CATEGORIES = [
     "Technical",
@@ -26,17 +22,6 @@ COMMON_CATEGORIES = [
     "Fun",
     "Sports",
 ]
-
-
-def _next_event_id(conn):
-    """Generate the next sequential event ID (EV01, ..., EV16, EV17, ...)."""
-    rows = conn.execute("SELECT event_id FROM events").fetchall()
-    max_num = 0
-    for row in rows:
-        match = re.fullmatch(r"EV(\d+)", (row["event_id"] or "").strip().upper())
-        if match:
-            max_num = max(max_num, int(match.group(1)))
-    return f"EV{max_num + 1:02d}"
 
 
 def _parse_time_hhmm(raw_value):
@@ -230,7 +215,8 @@ def _extract_ai_content(reply_text):
     return True, {"description": description, "social_post": social_post}, None
 
 
-@organiser_bp.route("/organiser")
+@module_c_bp.route("/organiser")
+@login_required
 @role_required("organiser")
 def dashboard():
     """Organiser overview of all events, seat counts, attendance, and Chart.js breakdown."""
@@ -281,14 +267,15 @@ def dashboard():
         "capacity": [ev["capacity"] for ev in events],
     }
     return render_template(
-        "organiser/dashboard.html",
+        "module_c/dashboard.html",
         events=events,
         summary=summary,
         chart_data=chart_data,
     )
 
 
-@organiser_bp.route("/organiser/events/new", methods=["GET", "POST"])
+@module_c_bp.route("/organiser/events/new", methods=["GET", "POST"])
+@login_required
 @role_required("organiser")
 def new_event():
     """Create a new fest event."""
@@ -298,7 +285,7 @@ def new_event():
             for err in errors:
                 flash(err, "danger")
             return render_template(
-                "organiser/event_form.html",
+                "module_c/event_form.html",
                 event_id=None,
                 form_data=form_data,
                 seats_taken=0,
@@ -306,10 +293,8 @@ def new_event():
             )
 
         db = get_db()
-        user = current_user()
-        try:
-            db.execute("BEGIN IMMEDIATE")
-            event_id = _next_event_id(db)
+        with transaction(db):
+            event_id = next_id(db, "events", "event_id", "EV", 2)  # inside BEGIN IMMEDIATE
             db.execute(
                 """INSERT INTO events (
                        event_id, event_name, category, date, start_time, end_time,
@@ -330,16 +315,12 @@ def new_event():
                     cleaned["fee_inr"],
                     cleaned["description"],
                     cleaned["social_post"],
-                    user["user_id"],
+                    g.user["user_id"],
                 ),
             )
-            db.commit()
-        except Exception:
-            db.rollback()
-            raise
 
         flash(f"Created event {event_id}: {cleaned['event_name']}.", "success")
-        return redirect(url_for("organiser.dashboard"))
+        return redirect(url_for("module_c.dashboard"))
 
     default_data = {
         "event_name": "",
@@ -356,7 +337,7 @@ def new_event():
         "social_post": "",
     }
     return render_template(
-        "organiser/event_form.html",
+        "module_c/event_form.html",
         event_id=None,
         form_data=default_data,
         seats_taken=0,
@@ -364,7 +345,8 @@ def new_event():
     )
 
 
-@organiser_bp.route("/organiser/events/<event_id>/edit", methods=["GET", "POST"])
+@module_c_bp.route("/organiser/events/<event_id>/edit", methods=["GET", "POST"])
+@login_required
 @role_required("organiser")
 def edit_event(event_id):
     """Edit an existing fest event, enforcing capacity >= seats_taken."""
@@ -387,7 +369,7 @@ def edit_event(event_id):
             for err in errors:
                 flash(err, "danger")
             return render_template(
-                "organiser/event_form.html",
+                "module_c/event_form.html",
                 event_id=event["event_id"],
                 form_data=form_data,
                 seats_taken=seats_taken,
@@ -416,9 +398,8 @@ def edit_event(event_id):
                 event["event_id"],
             ),
         )
-        db.commit()
         flash(f"Updated event {event['event_id']}: {cleaned['event_name']}.", "success")
-        return redirect(url_for("organiser.dashboard"))
+        return redirect(url_for("module_c.dashboard"))
 
     form_data = {
         "event_name": event["event_name"] or "",
@@ -435,7 +416,7 @@ def edit_event(event_id):
         "social_post": event["social_post"] or "",
     }
     return render_template(
-        "organiser/event_form.html",
+        "module_c/event_form.html",
         event_id=event["event_id"],
         form_data=form_data,
         seats_taken=seats_taken,
@@ -443,7 +424,8 @@ def edit_event(event_id):
     )
 
 
-@organiser_bp.route("/organiser/events/<event_id>/export.csv")
+@module_c_bp.route("/organiser/events/<event_id>/export.csv")
+@login_required
 @role_required("organiser")
 def export_csv(event_id):
     """Download one event's registrations (one row per member) as CSV."""
@@ -499,27 +481,8 @@ def export_csv(event_id):
     )
 
 
-def _call_ai_writer(prompt):
-    """Invoke call_llm() using LLM_MODEL env var or DEFAULT_AI_WRITER_MODEL without modifying core/llm.py."""
-    target_model = (
-        os.getenv("LLM_MODEL", DEFAULT_AI_WRITER_MODEL) or ""
-    ).strip() or DEFAULT_AI_WRITER_MODEL
-    had_env = "LLM_MODEL" in os.environ
-    prev_env = os.environ.get("LLM_MODEL")
-    prev_default = core_llm.DEFAULT_MODEL
-    try:
-        os.environ["LLM_MODEL"] = target_model
-        core_llm.DEFAULT_MODEL = target_model
-        return call_llm(prompt)
-    finally:
-        core_llm.DEFAULT_MODEL = prev_default
-        if had_env:
-            os.environ["LLM_MODEL"] = prev_env
-        else:
-            os.environ.pop("LLM_MODEL", None)
-
-
-@organiser_bp.route("/organiser/ai-write", methods=["POST"])
+@module_c_bp.route("/organiser/ai-write", methods=["POST"])
+@login_required
 @role_required("organiser")
 def ai_write():
     """AI event writer: generate description and social_post JSON from bullet points and fields."""
@@ -536,11 +499,11 @@ def ai_write():
         )
 
     prompt = _build_ai_prompt(payload)
-    ok, reply_or_error = _call_ai_writer(prompt)
-    if not ok:
-        return jsonify(ok=False, error=reply_or_error)
+    result = call_llm(prompt, json_mode=True)
+    if not result["ok"]:
+        return jsonify(ok=False, error=result["error"])
 
-    valid, content, error_msg = _extract_ai_content(reply_or_error)
+    valid, content, error_msg = _extract_ai_content(result["text"])
     if not valid:
         return jsonify(ok=False, error=error_msg)
 
