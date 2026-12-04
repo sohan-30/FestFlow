@@ -3,6 +3,9 @@
 {% block title %}{{ event.event_name }}{% endblock %}
 {% block content %}
 <a class="btn btn-outline-secondary mb-3" href="{{ url_for('events.catalogue', **filters) }}">Back to events</a>
+{% if registration_error %}
+  <p class="alert alert-danger" role="alert">{{ registration_error }}</p>
+{% endif %}
 <article class="card">
   <div class="card-body p-3 p-sm-4">
     <h1 class="h3 page-title">{{ event.event_name }}</h1>
@@ -51,4 +54,53 @@
     </dl>
   </div>
 </article>
+
+<section class="card mt-3" aria-labelledby="registration-title">
+  <div class="card-body p-3 p-sm-4">
+    <h2 class="h4" id="registration-title">Registration</h2>
+    <p>
+      Leader <strong>{{ leader.name }} ({{ leader.user_id }})</strong><br>
+      You count toward the team size.
+    </p>
+
+    {% set can_register = event.seats_left >= event.team_size_min %}
+    {% if not can_register %}
+      <p class="alert alert-warning">
+        The remaining seats cannot accommodate the minimum booking size of
+        {{ event.team_size_min }} participant{{ 's' if event.team_size_min != 1 }}.
+      </p>
+    {% endif %}
+
+    <form method="post" action="{{ url_for('events.register', event_id=event.event_id, **filters) }}">
+      <fieldset{% if not can_register %} disabled{% endif %}>
+        {% if event.team_size_max > 1 %}
+          <div class="mb-3">
+            <label class="form-label" for="team-name">Team name (optional)</label>
+            <input class="form-control" type="text" id="team-name" name="team_name" value="{{ team_name }}">
+          </div>
+          <div class="row row-cols-1 row-cols-md-2 g-3 mb-3">
+            {% for slot in range(event.team_size_max - 1) %}
+              {% set required = loop.index < event.team_size_min %}
+              {% set selected_id = teammate_slots[slot] | default('') %}
+              <div class="col">
+                <label class="form-label" for="teammate-{{ loop.index }}">
+                  Teammate {{ loop.index }} ({{ 'required' if required else 'optional' }})
+                </label>
+                <select class="form-select" id="teammate-{{ loop.index }}" name="teammate_ids"{% if required %} required{% endif %}>
+                  <option value="">Choose a participant</option>
+                  {% for participant in participants %}
+                    <option value="{{ participant.user_id }}"{% if participant.user_id == selected_id %} selected{% endif %}>
+                      {{ participant.name }} ({{ participant.user_id }})
+                    </option>
+                  {% endfor %}
+                </select>
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+        <button class="btn btn-primary" type="submit">Register</button>
+      </fieldset>
+    </form>
+  </div>
+</section>
 {% endblock %}

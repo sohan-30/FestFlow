@@ -1,10 +1,10 @@
 # OWNER: B
 from flask import abort, flash, redirect, render_template, request, url_for
 
-from core.auth import role_required
+from core.auth import current_user, role_required
 from core.db import get_db
 
-from . import events_bp
+from . import events_bp, rules
 
 
 EVENTS_WITH_SEATS = """
@@ -57,24 +57,56 @@ def catalogue():
     )
 
 
+def _render_detail(event_id, *, teammate_slots=(), team_name="", error=None):
+    db = get_db()
+    event = db.execute(EVENTS_WITH_SEATS + " WHERE e.event_id = ?", (event_id,)).fetchone()
+    if event is None:
+        abort(404)
+
+    leader = current_user()
+    participants = []
+    if event["team_size_max"] > 1:
+        participants = db.execute(
+            """SELECT user_id, name FROM users
+               WHERE role = 'participant' AND user_id <> ?
+               ORDER BY name COLLATE NOCASE, user_id""",
+            (leader["user_id"],),
+        ).fetchall()
+
+    return render_template(
+        "events/detail.html",
+        event=event,
+        filters=_catalogue_filters(),
+        leader=leader,
+        participants=participants,
+        teammate_slots=teammate_slots,
+        team_name=team_name,
+        registration_error=error,
+    )
+
+
 @events_bp.route("/events/<event_id>")
 @role_required("participant")
 def detail(event_id):
     """Show event details and current availability."""
-    event = get_db().execute(EVENTS_WITH_SEATS + " WHERE e.event_id = ?", (event_id,)).fetchone()
-    if event is None:
-        abort(404)
-    return render_template("events/detail.html", event=event, filters=_catalogue_filters())
+    return _render_detail(event_id)
 
 
 @events_bp.route("/events/<event_id>/register", methods=["POST"])
 @role_required("participant")
 def register(event_id):
-    """STUB (owner B): register the logged-in participant (leader) and their team."""
-    # TODO – owner B:
-    #   member_ids = leader + IDs from the form (deduplicated);
-    #   ok, result = rules.register_team(get_db(), event_id, leader_id, member_ids, team_name)
-    #   on success flash the ticket ID (result) and redirect to auth.my_registrations;
-    #   on failure flash result as 'danger' and redirect back to events.detail.
-    flash("TODO – owner B: registration is not implemented yet.", "info")
-    return redirect(url_for("events.detail", event_id=event_id))
+    """Register the logged-in participant and their team."""
+    leader_id = current_user()["user_id"]
+    teammate_slots = [value.strip() for value in request.form.getlist("teammate_ids")]
+    teammate_ids = [user_id for user_id in teammate_slots if user_id]
+    member_ids = [leader_id, *teammate_ids]
+    team_name = request.form.get("team_name", "").strip()
+
+    ok, result = rules.register_team(get_db(), event_id, leader_id, member_ids, team_name)
+    if ok:
+        flash(f"Registration confirmed. Your ticket ID is {result}.", "success")
+        return redirect(url_for("auth.my_registrations"), code=303)
+
+    return _render_detail(
+        event_id, teammate_slots=teammate_slots, team_name=team_name, error=result
+    ), 422
