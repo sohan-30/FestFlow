@@ -1,81 +1,182 @@
 {% extends "base.html" %}
 {% block title %}My Registrations{% endblock %}
 {% block content %}
-<style>
-  .ticket-id { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 1.6rem;
-               font-weight: 700; letter-spacing: .05em; line-height: 1.1; }
-</style>
-<h1 class="h3 page-title">My Registrations</h1>
+{% set confirmed = registrations|selectattr('status', 'equalto', 'confirmed')|list %}
+{% set upcoming = confirmed|rejectattr('checked_in_at')|list %}
+{% set checked_in = confirmed|selectattr('checked_in_at')|list %}
+{% set cancelled = registrations|selectattr('status', 'equalto', 'cancelled')|list %}
+
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
+  <div>
+    <h1 class="h3 page-title">My Registrations</h1>
+    <p class="page-subtitle mb-0">Show the ticket ID at the check-in desk.</p>
+  </div>
+  {% if registrations %}
+    <div class="d-flex flex-wrap gap-2">
+      <span class="stat-pill"><strong>{{ upcoming|length }}</strong> upcoming</span>
+      <span class="stat-pill"><strong>{{ checked_in|length }}</strong> checked in</span>
+      <span class="stat-pill"><strong>{{ cancelled|length }}</strong> cancelled</span>
+    </div>
+  {% endif %}
+</div>
 
 {% if not registrations %}
-  <div class="card"><div class="card-body text-center p-5">
-    <p class="mb-3">You have no registrations yet.</p>
+  <div class="card fade-up"><div class="card-body text-center p-5">
+    <div class="fs-1 mb-2">🎟️</div>
+    <h2 class="h5">No registrations yet</h2>
+    <p class="text-muted">When you register for an event, your ticket shows up here.</p>
     {% if has_endpoint('module_b.catalogue') %}
       <a class="btn btn-primary" href="{{ url_for('module_b.catalogue') }}">Browse events</a>
     {% endif %}
   </div></div>
 {% else %}
-  <div class="row g-3">
+  <div class="filter-tabs btn-group mb-3 flex-wrap" role="group" aria-label="Filter tickets">
+    <input type="radio" class="btn-check" name="ticket-filter" id="f-all" value="all" checked>
+    <label class="btn btn-sm btn-outline-secondary" for="f-all">All ({{ registrations|length }})</label>
+    <input type="radio" class="btn-check" name="ticket-filter" id="f-upcoming" value="upcoming">
+    <label class="btn btn-sm btn-outline-secondary" for="f-upcoming">Upcoming ({{ upcoming|length }})</label>
+    <input type="radio" class="btn-check" name="ticket-filter" id="f-checked" value="checked-in">
+    <label class="btn btn-sm btn-outline-secondary" for="f-checked">Checked in ({{ checked_in|length }})</label>
+    <input type="radio" class="btn-check" name="ticket-filter" id="f-cancelled" value="cancelled">
+    <label class="btn btn-sm btn-outline-secondary" for="f-cancelled">Cancelled ({{ cancelled|length }})</label>
+  </div>
+
+  <div class="row g-3" id="ticket-list">
     {% for r in registrations %}
-      {% set cancelled = r.status == 'cancelled' %}
-      <div class="col-md-6 col-xl-4">
-        <div class="card h-100 {{ 'opacity-75' if cancelled }}">
+      {% if r.status == 'cancelled' %}{% set state = 'cancelled' %}
+      {% elif r.checked_in_at %}{% set state = 'checked-in' %}
+      {% else %}{% set state = 'upcoming' %}{% endif %}
+      {% set label = r.date|day_label %}
+      <div class="col-md-6 col-xl-4 ticket-item" data-state="{{ state }}">
+        <div class="card ticket-card card-hover h-100 fade-up {{ 'is-cancelled' if state == 'cancelled' }}"
+             style="animation-delay: {{ loop.index0 * 40 }}ms">
           <div class="card-body d-flex flex-column">
-            <div class="d-flex justify-content-between align-items-start mb-2">
-              <div>
-                <div class="text-muted small">Ticket ID</div>
-                <div class="ticket-id">{{ r.registration_id }}</div>
+            <div class="ticket-top">
+              <div class="date-block" aria-label="{{ label }}">
+                <div class="dow">{{ label.split(' ')[0] }}</div>
+                <div class="dom">{{ label.split(' ')[1] }}</div>
+                <div class="mon">{{ label.split(' ')[2] }}</div>
               </div>
-              {% if cancelled %}
-                <span class="badge text-bg-secondary">Cancelled</span>
-              {% elif r.checked_in_at %}
-                <span class="badge text-bg-info">Checked in</span>
-              {% else %}
-                <span class="badge text-bg-success">Confirmed</span>
-              {% endif %}
+              <div class="flex-grow-1 min-w-0">
+                <div class="d-flex justify-content-between align-items-start gap-2">
+                  <h2 class="h6 fw-bold mb-1">{{ r.event_name }}</h2>
+                  {% if state == 'cancelled' %}
+                    <span class="badge rounded-pill text-bg-secondary">Cancelled</span>
+                  {% elif state == 'checked-in' %}
+                    <span class="badge rounded-pill text-bg-info">Checked in</span>
+                  {% else %}
+                    <span class="badge rounded-pill text-bg-success">Confirmed</span>
+                  {% endif %}
+                </div>
+                <div class="small text-muted">{{ r.category }}</div>
+                <div class="small mt-1">🕒 {{ r.start_time }}–{{ r.end_time }} · 📍 {{ r.venue or '—' }}</div>
+              </div>
             </div>
 
-            <h2 class="h5 mb-1">{{ r.event_name }}</h2>
-            <div class="text-muted small mb-2">{{ r.category }}</div>
-            <ul class="list-unstyled small mb-3">
-              <li><strong>When:</strong> {{ r.date }}, {{ r.start_time }}–{{ r.end_time }}</li>
-              <li><strong>Where:</strong> {{ r.venue or '—' }}</li>
-              {% if r.member_count > 1 or r.team_name %}
-                <li><strong>Team:</strong> {{ r.team_name or '(no name)' }} · leader {{ r.leader_name }}</li>
-                <li><strong>Members:</strong> {{ r.member_names }}</li>
-              {% endif %}
-              {% if r.checked_in_at %}<li><strong>Checked in:</strong> {{ r.checked_in_at }}</li>{% endif %}
-            </ul>
+            {% if r.member_count > 1 or r.team_name %}
+              <div class="small mb-3 p-2 rounded bg-body-tertiary">
+                <div><strong>{{ r.team_name or 'Team' }}</strong> · leader {{ r.leader_name }}</div>
+                <div class="text-muted">{{ r.member_names }}</div>
+              </div>
+            {% endif %}
+            {% if r.checked_in_at %}
+              <div class="small text-muted mb-3">Checked in at {{ r.checked_in_at }}</div>
+            {% endif %}
 
-            <div class="mt-auto">
-              {% if cancelled %}
-                <div class="small text-muted">This registration was cancelled.</div>
-              {% elif r.checked_in_at %}
-                <div class="small text-muted">Already checked in — it can no longer be cancelled.</div>
-              {% elif not r.is_leader %}
-                <div class="small text-muted">Only the team leader ({{ r.leader_name }}) can cancel this team registration.</div>
-              {% else %}
-                <form method="post" class="cancel-form"
-                      action="{{ url_for('module_a.cancel', registration_id=r.registration_id) }}"
-                      data-confirm="Cancel ticket {{ r.registration_id }} for {{ r.event_name }}? This frees {{ r.member_count }} seat(s).">
-                  <button type="submit" class="btn btn-outline-danger btn-sm">Cancel registration</button>
-                </form>
-              {% endif %}
+            <div class="ticket-stub">
+              <div>
+                <div class="text-muted small">Ticket ID</div>
+                <div class="d-flex align-items-center gap-2">
+                  <span class="ticket-id">{{ r.registration_id }}</span>
+                  <button type="button" class="btn btn-outline-secondary btn-copy" data-copy="{{ r.registration_id }}"
+                          title="Copy ticket ID">Copy</button>
+                </div>
+              </div>
+              <div class="text-end">
+                {% if state == 'upcoming' and r.is_leader %}
+                  <button type="button" class="btn btn-outline-danger btn-sm"
+                          data-bs-toggle="modal" data-bs-target="#cancel-modal"
+                          data-action="{{ url_for('module_a.cancel', registration_id=r.registration_id) }}"
+                          data-ticket="{{ r.registration_id }}" data-event="{{ r.event_name }}"
+                          data-seats="{{ r.member_count }}">Cancel</button>
+                {% elif state == 'upcoming' %}
+                  <span class="small text-muted">Only {{ r.leader_name }} (leader) can cancel</span>
+                {% elif state == 'checked-in' %}
+                  <span class="small text-muted">Can't cancel after check-in</span>
+                {% endif %}
+              </div>
             </div>
           </div>
         </div>
       </div>
     {% endfor %}
   </div>
+  <p class="text-muted d-none mt-3" id="filter-empty">No tickets in this view.</p>
+
+  {# One confirmation dialog shared by every Cancel button. #}
+  <div class="modal fade" id="cancel-modal" tabindex="-1" aria-labelledby="cancel-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <form method="post" class="modal-content" id="cancel-form">
+        <div class="modal-header">
+          <h2 class="modal-title h5" id="cancel-title">Cancel this registration?</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <p class="mb-2">Ticket <strong id="cm-ticket"></strong> for <strong id="cm-event"></strong>.</p>
+          <p class="text-muted small mb-0"><span id="cm-seats"></span> seat(s) will be released for other participants.
+            This can't be undone.</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Keep ticket</button>
+          <button type="submit" class="btn btn-danger" id="cm-submit">Yes, cancel it</button>
+        </div>
+      </form>
+    </div>
+  </div>
 {% endif %}
 {% endblock %}
 
 {% block scripts %}
 <script>
-  document.querySelectorAll(".cancel-form").forEach(function (form) {
-    form.addEventListener("submit", function (event) {
-      if (!window.confirm(form.dataset.confirm)) event.preventDefault();
+(function () {
+  // Filter tabs (client-side only; the server always sends every ticket).
+  const items = Array.from(document.querySelectorAll(".ticket-item"));
+  const empty = document.getElementById("filter-empty");
+  document.querySelectorAll("input[name=ticket-filter]").forEach(function (radio) {
+    radio.addEventListener("change", function () {
+      let shown = 0;
+      items.forEach(function (item) {
+        const ok = radio.value === "all" || item.dataset.state === radio.value;
+        item.classList.toggle("d-none", !ok);
+        if (ok) shown++;
+      });
+      if (empty) empty.classList.toggle("d-none", shown > 0);
     });
   });
+
+  // Copy ticket ID.
+  document.querySelectorAll(".btn-copy").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      const done = function () { btn.textContent = "Copied!"; setTimeout(function () { btn.textContent = "Copy"; }, 1500); };
+      if (navigator.clipboard) navigator.clipboard.writeText(btn.dataset.copy).then(done, done); else done();
+    });
+  });
+
+  // Fill the shared confirmation dialog from the clicked button (text via textContent only).
+  const modal = document.getElementById("cancel-modal");
+  if (modal) {
+    modal.addEventListener("show.bs.modal", function (event) {
+      const btn = event.relatedTarget;
+      document.getElementById("cancel-form").action = btn.dataset.action;
+      document.getElementById("cm-ticket").textContent = btn.dataset.ticket;
+      document.getElementById("cm-event").textContent = btn.dataset.event;
+      document.getElementById("cm-seats").textContent = btn.dataset.seats;
+      document.getElementById("cm-submit").disabled = false;
+    });
+    document.getElementById("cancel-form").addEventListener("submit", function () {
+      document.getElementById("cm-submit").disabled = true;   // no double submit
+    });
+  }
+})();
 </script>
 {% endblock %}

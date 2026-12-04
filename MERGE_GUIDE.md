@@ -157,6 +157,11 @@ teammate's module is not merged yet.
   `render_template("module_b/catalogue.html")`.
 - Every page starts with `{% extends "base.html" %}` and fills `{% block content %}`
   (optional: `title`, `scripts`). Chart.js 4 and Bootstrap 5.3 are already loaded.
+- Shared look (in `static/css/app.css`, use these instead of writing your own):
+  `page-title` + `page-subtitle` for headings, `card card-hover` for clickable cards, `fade-up` for a
+  soft entrance, `stat-pill` for small counters, `date-block` (see My Registrations) for dates.
+- Template helpers: `{{ event.date|day_label }}` → "Sat 13 Feb"; `{{ user.name|initials }}` → "AS".
+- Success/info flash messages fade out after 5 s; `danger`/`warning` stay until closed.
 - Import from `shared`: `get_db`, `transaction`, `next_id` (`shared.db`), `login_required`,
   `role_required` (`shared.auth`), `call_llm`, `parse_json_reply` (`shared.llm`).
 - Never create tables or your own DB connections.

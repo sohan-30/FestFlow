@@ -1,6 +1,7 @@
 """create_base_app(): the Flask app every run_*.py and app.py builds on."""
 import os
 import secrets
+from datetime import datetime
 from pathlib import Path
 
 import click
@@ -60,6 +61,20 @@ def create_base_app():
             "current_user": g.get("user"),
             "has_endpoint": lambda name: name in app.view_functions,
         }
+
+    @app.template_filter("day_label")
+    def day_label(iso_date):
+        """'2027-02-13' -> 'Sat 13 Feb'. Usage in templates: {{ event.date|day_label }}"""
+        try:
+            d = datetime.strptime(iso_date, "%Y-%m-%d")
+        except (TypeError, ValueError):
+            return iso_date
+        return f"{d:%a} {d.day} {d:%b}"
+
+    @app.template_filter("initials")
+    def initials(name):
+        """'Ananya Sharma' -> 'AS' (for avatar circles)."""
+        return "".join(part[0] for part in str(name or "?").split()[:2]).upper()
 
     with app.app_context():
         init_db()
