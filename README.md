@@ -58,11 +58,11 @@ Never commit `.env`.
 
 ## Team
 
-| Member | GitHub username | Module |
-|--------|-----------------|--------|
-| _Member A name_ | _@username_ | **A** – shared core (database, seeding, login & roles, error pages, LLM client), My Registrations + cancel, FestBot |
-| _Member B name_ | _@username_ | **B** – Event Catalogue, Event Detail & Register (capacity, clash and team-size rules) |
-| _Member C name_ | _@username_ | **C** – Organiser Dashboard, AI event writer, CSV export, Check-in desk |
+| GitHub username | Module |
+|-----------------|--------|
+| Aaryan Choudhary | **A** – shared core (database, seeding, login & roles, error pages, LLM client), My Registrations + cancel, FestBot |
+|Sohan Sarkate | **B** – Event Catalogue, Event Detail & Register (capacity, clash and team-size rules) |
+| Chetan Reddy | **C** – Organiser Dashboard, AI event writer, CSV export, Check-in desk |
 
 ## AI features
 
