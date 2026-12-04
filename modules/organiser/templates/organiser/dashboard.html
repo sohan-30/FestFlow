@@ -2,11 +2,195 @@
 {% extends "base.html" %}
 {% block title %}Organiser dashboard{% endblock %}
 {% block content %}
-<h1 class="h3 page-title">Organiser dashboard</h1>
-<div class="todo-box">
-  <strong>TODO – owner C:</strong> table of every event with capacity, seats taken, seats left
-  (from <code>event_seats</code>) and checked-in count; a Chart.js chart of seats per event; and
-  per-event links to <code>organiser.edit_event</code> and <code>organiser.export_csv</code>.
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <h1 class="h3 page-title mb-0">Organiser dashboard</h1>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-primary" href="{{ url_for('checkin.desk') }}">Check-in desk</a>
+    <a class="btn btn-primary" href="{{ url_for('organiser.new_event') }}">+ New event</a>
+  </div>
 </div>
-<a class="btn btn-primary" href="{{ url_for('organiser.new_event') }}">New event</a>
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="card h-100">
+      <div class="card-body">
+        <div class="text-muted small">Total events</div>
+        <div class="fs-3 fw-semibold">{{ summary.total_events }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card h-100">
+      <div class="card-body">
+        <div class="text-muted small">Confirmed registrations</div>
+        <div class="fs-3 fw-semibold">{{ summary.total_registrations }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card h-100">
+      <div class="card-body">
+        <div class="text-muted small">Seats filled / capacity</div>
+        <div class="fs-3 fw-semibold">{{ summary.total_seats_taken }} / {{ summary.total_capacity }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card h-100">
+      <div class="card-body">
+        <div class="text-muted small">Checked in</div>
+        <div class="fs-3 fw-semibold">{{ summary.total_checked_in }} / {{ summary.total_registrations }}</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card mb-4">
+  <div class="card-body">
+    <h2 class="h5 mb-3">Event seat capacity overview</h2>
+    {% if events %}
+      <div style="position: relative; height: 300px;">
+        <canvas id="capacityChart"></canvas>
+      </div>
+    {% else %}
+      <p class="text-muted mb-0">No events yet. Click <strong>New event</strong> to create the first one.</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-body">
+    <h2 class="h5 mb-3">All events</h2>
+    {% if events %}
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>ID</th>
+              <th>Event</th>
+              <th>Schedule &amp; Venue</th>
+              <th class="text-end">Registrations</th>
+              <th class="text-end">Capacity</th>
+              <th class="text-end">Seats taken</th>
+              <th class="text-end">Seats left</th>
+              <th class="text-end">Checked in</th>
+              <th class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for ev in events %}
+              <tr>
+                <td class="fw-semibold text-nowrap">{{ ev.event_id }}</td>
+                <td>
+                  <div class="fw-semibold">{{ ev.event_name }}</div>
+                  <span class="badge text-bg-secondary">{{ ev.category }}</span>
+                  {% if ev.fee_inr %}
+                    <span class="badge text-bg-light border">₹{{ ev.fee_inr }}</span>
+                  {% else %}
+                    <span class="badge text-bg-light border">Free</span>
+                  {% endif %}
+                </td>
+                <td class="small">
+                  <div>{{ ev.date }} · {{ ev.start_time }}–{{ ev.end_time }}</div>
+                  <div class="text-muted">{{ ev.venue or 'TBA' }}</div>
+                </td>
+                <td class="text-end">{{ ev.total_registrations }}</td>
+                <td class="text-end">{{ ev.capacity }}</td>
+                <td class="text-end">{{ ev.seats_taken }}</td>
+                <td class="text-end">
+                  {% if ev.seats_left == 0 %}
+                    <span class="badge text-bg-danger">0 (Full)</span>
+                  {% elif ev.seats_left <= 5 %}
+                    <span class="badge text-bg-warning">{{ ev.seats_left }}</span>
+                  {% else %}
+                    <span class="badge text-bg-success">{{ ev.seats_left }}</span>
+                  {% endif %}
+                </td>
+                <td class="text-end">{{ ev.checked_in_count }} / {{ ev.total_registrations }}</td>
+                <td class="text-end text-nowrap">
+                  <a class="btn btn-sm btn-outline-primary"
+                     href="{{ url_for('organiser.edit_event', event_id=ev.event_id) }}">Edit</a>
+                  <a class="btn btn-sm btn-outline-secondary"
+                     href="{{ url_for('organiser.export_csv', event_id=ev.event_id) }}">Export CSV</a>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="text-muted mb-0">No events found in the database.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if events %}
+<script>
+  (() => {
+    const chartData = {{ chart_data|tojson }};
+    const canvas = document.getElementById("capacityChart");
+    if (!canvas || typeof Chart === "undefined") return;
+
+    new Chart(canvas, {
+      type: "bar",
+      data: {
+        labels: chartData.labels,
+        datasets: [
+          {
+            label: "Seats taken",
+            data: chartData.seats_taken,
+            backgroundColor: "rgba(13, 110, 253, 0.8)",
+            borderColor: "rgba(13, 110, 253, 1)",
+            borderWidth: 1
+          },
+          {
+            label: "Seats remaining",
+            data: chartData.seats_left,
+            backgroundColor: "rgba(25, 135, 84, 0.35)",
+            borderColor: "rgba(25, 135, 84, 0.8)",
+            borderWidth: 1
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          x: {
+            stacked: true,
+            ticks: {
+              maxRotation: 35,
+              minRotation: 20
+            }
+          },
+          y: {
+            stacked: true,
+            beginAtZero: true,
+            ticks: {
+              precision: 0
+            },
+            title: {
+              display: true,
+              text: "Seats"
+            }
+          }
+        },
+        plugins: {
+          tooltip: {
+            callbacks: {
+              afterBody: (items) => {
+                if (!items.length) return "";
+                const idx = items[0].dataIndex;
+                return `Total capacity: ${chartData.capacity[idx]}`;
+              }
+            }
+          }
+        }
+      }
+    });
+  })();
+</script>
+{% endif %}
 {% endblock %}
