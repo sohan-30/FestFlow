@@ -1,0 +1,177 @@
+{# OWNER: C #}
+{% extends "base.html" %}
+{% block title %}{{ 'Edit ' ~ event_id if event_id else 'New event' }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 page-title mb-0">{{ 'Edit event ' ~ event_id if event_id else 'New event' }}</h1>
+  <a class="btn btn-outline-secondary" href="{{ url_for('organiser.dashboard') }}">Back to dashboard</a>
+</div>
+
+{% if event_id %}
+  <div class="alert alert-info">
+    <strong>Seat status:</strong> {{ seats_taken }} seat{{ '' if seats_taken == 1 else 's' }} already taken.
+    {% if seats_taken > 0 %}
+      Capacity cannot be reduced below {{ seats_taken }}.
+    {% endif %}
+  </div>
+{% endif %}
+
+<form method="post" class="card">
+  <div class="card-body p-4">
+    <div class="row g-3">
+      <div class="col-md-8">
+        <label for="event_name" class="form-label">Event name <span class="text-danger">*</span></label>
+        <input type="text" class="form-control" id="event_name" name="event_name"
+               value="{{ form_data.event_name }}" placeholder="e.g. CodeSprint 6-Hour Hackathon" required>
+      </div>
+      <div class="col-md-4">
+        <label for="category" class="form-label">Category <span class="text-danger">*</span></label>
+        <input type="text" class="form-control" id="category" name="category" list="category-options"
+               value="{{ form_data.category }}" placeholder="e.g. Technical" required>
+        <datalist id="category-options">
+          {% for cat in categories %}
+            <option value="{{ cat }}"></option>
+          {% endfor %}
+        </datalist>
+      </div>
+
+      <div class="col-md-4">
+        <label for="date" class="form-label">Date <span class="text-danger">*</span></label>
+        <input type="date" class="form-control" id="date" name="date"
+               value="{{ form_data.date }}" required>
+      </div>
+      <div class="col-md-4">
+        <label for="start_time" class="form-label">Start time <span class="text-danger">*</span></label>
+        <input type="time" class="form-control" id="start_time" name="start_time"
+               value="{{ form_data.start_time }}" required>
+      </div>
+      <div class="col-md-4">
+        <label for="end_time" class="form-label">End time <span class="text-danger">*</span></label>
+        <input type="time" class="form-control" id="end_time" name="end_time"
+               value="{{ form_data.end_time }}" required>
+      </div>
+
+      <div class="col-md-6">
+        <label for="venue" class="form-label">Venue</label>
+        <input type="text" class="form-control" id="venue" name="venue"
+               value="{{ form_data.venue }}" placeholder="e.g. Lecture Hall Complex">
+      </div>
+      <div class="col-md-2">
+        <label for="capacity" class="form-label">Capacity <span class="text-danger">*</span></label>
+        <input type="number" class="form-control" id="capacity" name="capacity"
+               min="{{ seats_taken if event_id and seats_taken > 1 else 1 }}"
+               value="{{ form_data.capacity }}" required>
+      </div>
+      <div class="col-md-2">
+        <label for="team_size_min" class="form-label">Min team size</label>
+        <input type="number" class="form-control" id="team_size_min" name="team_size_min"
+               min="1" value="{{ form_data.team_size_min }}" required>
+      </div>
+      <div class="col-md-2">
+        <label for="team_size_max" class="form-label">Max team size</label>
+        <input type="number" class="form-control" id="team_size_max" name="team_size_max"
+               min="1" value="{{ form_data.team_size_max }}" required>
+      </div>
+
+      <div class="col-md-3">
+        <label for="fee_inr" class="form-label">Registration fee (₹)</label>
+        <input type="number" class="form-control" id="fee_inr" name="fee_inr"
+               min="0" value="{{ form_data.fee_inr }}" required>
+      </div>
+
+      <div class="col-12 mt-4">
+        <div class="border rounded p-3 bg-light">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <div>
+              <h2 class="h6 mb-0">AI Event Content Writer</h2>
+              <small class="text-muted">Enter 3–4 bullet points about your event and let AI draft the description and social post.</small>
+            </div>
+            <button type="button" id="ai-write-btn" class="btn btn-outline-primary btn-sm">
+              Generate with AI
+            </button>
+          </div>
+          <label for="ai_bullets" class="form-label small mb-1">Key bullet points</label>
+          <textarea class="form-control form-control-sm" id="ai_bullets" rows="3"
+                    placeholder="- 6-hour team coding sprint solving real campus challenges&#10;- Open to all years, beginner-friendly mentorship&#10;- Free snacks and exciting cash prizes"></textarea>
+          <div id="ai-status" class="alert mt-2 mb-0 d-none" role="alert"></div>
+        </div>
+      </div>
+
+      <div class="col-12">
+        <label for="description" class="form-label">Event description</label>
+        <textarea class="form-control" id="description" name="description" rows="4"
+                  placeholder="Describe the event format, rules, and highlights...">{{ form_data.description }}</textarea>
+      </div>
+
+      <div class="col-12">
+        <label for="social_post" class="form-label">Social-media post</label>
+        <textarea class="form-control" id="social_post" name="social_post" rows="3"
+                  placeholder="Short promotional post with hashtags...">{{ form_data.social_post }}</textarea>
+      </div>
+    </div>
+  </div>
+  <div class="card-footer bg-white d-flex justify-content-end gap-2 px-4 py-3">
+    <a class="btn btn-outline-secondary" href="{{ url_for('organiser.dashboard') }}">Cancel</a>
+    <button type="submit" class="btn btn-primary">{{ 'Save changes' if event_id else 'Create event' }}</button>
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (() => {
+    const btn = document.getElementById("ai-write-btn");
+    const statusBox = document.getElementById("ai-status");
+    const descriptionEl = document.getElementById("description");
+    const socialPostEl = document.getElementById("social_post");
+    if (!btn) return;
+
+    function showStatus(message, kind) {
+      statusBox.textContent = message;
+      statusBox.className = `alert alert-${kind} mt-2 mb-0 py-2 small`;
+    }
+
+    btn.addEventListener("click", async () => {
+      const payload = {
+        bullets: document.getElementById("ai_bullets").value,
+        event_name: document.getElementById("event_name").value,
+        category: document.getElementById("category").value,
+        date: document.getElementById("date").value,
+        start_time: document.getElementById("start_time").value,
+        end_time: document.getElementById("end_time").value,
+        venue: document.getElementById("venue").value,
+        capacity: document.getElementById("capacity").value,
+        team_size_min: document.getElementById("team_size_min").value,
+        team_size_max: document.getElementById("team_size_max").value,
+        fee_inr: document.getElementById("fee_inr").value
+      };
+
+      const originalText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Generating...";
+      showStatus("Asking AI to draft your event copy...", "info");
+
+      try {
+        const resp = await fetch("{{ url_for('organiser.ai_write') }}", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+          showStatus(data.error || "Could not generate content. Please try again.", "danger");
+          return;
+        }
+        descriptionEl.value = data.description || "";
+        socialPostEl.value = data.social_post || "";
+        showStatus("Draft populated below. You can edit both fields before saving.", "success");
+      } catch (err) {
+        showStatus("Network or server error while contacting the AI writer. Please try again.", "danger");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = originalText;
+      }
+    });
+  })();
+</script>
+{% endblock %}
