@@ -1,7 +1,11 @@
-# OWNER: A
 .env
+.venv/
+venv/
 instance/
 *.db
+*.db-wal
+*.db-shm
 __pycache__/
-venv/
-.venv/
+*.pyc
+.vscode/
+.DS_Store
