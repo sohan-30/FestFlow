@@ -1,4 +1,4 @@
-# OWNER: A
-flask
-requests
-python-dotenv
+flask>=3.0,<4
+requests>=2.31,<3
+python-dotenv>=1.0
+openpyxl>=3.1

@@ -1,0 +1,223 @@
+{% extends "base.html" %}
+{% block title %}FestBot{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-9 col-xl-8">
+    <div class="card chat-card fade-up">
+      <div class="chat-header p-3">
+        <span class="ff-avatar ff-avatar-lg ff-avatar-bot">FB</span>
+        <div class="flex-grow-1">
+          <div class="fw-bold">FestBot</div>
+          <div class="small text-muted"><span class="live-dot me-1"></span>Answers from live seat counts</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="clear-chat" title="Clear the conversation">Clear</button>
+      </div>
+
+      <div id="chat-log" class="chat-log" aria-live="polite" aria-label="Conversation with FestBot"></div>
+
+      <div class="chat-input p-3">
+        <div class="d-flex flex-wrap gap-2 mb-2" id="chips">
+          <button type="button" class="btn btn-sm btn-outline-primary chip">Which technical events on 13 Feb still have seats?</button>
+          <button type="button" class="btn btn-sm btn-outline-primary chip">Is Cloud 101 Workshop full?</button>
+          <button type="button" class="btn btn-sm btn-outline-primary chip">What's on 14 Feb afternoon?</button>
+        </div>
+        <form id="chat-form" class="d-flex gap-2 align-items-end">
+          <div class="flex-grow-1">
+            <label for="question" class="visually-hidden">Your question</label>
+            <textarea id="question" class="form-control" rows="1" maxlength="300"
+                      placeholder="Ask about events, times, venues, fees or seats…"></textarea>
+            <div class="d-flex justify-content-between small text-muted mt-1">
+              <span>Enter to send · Shift+Enter for a new line</span>
+              <span class="char-count" id="char-count">0 / 300</span>
+            </div>
+          </div>
+          <button type="submit" id="send" class="btn btn-primary mb-4">
+            <span id="send-label">Send</span>
+            <span id="send-busy" class="d-none">
+              <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> FestBot is thinking…
+            </span>
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const ASK_URL = {{ url_for('module_a.festbot_ask')|tojson }};
+  const USER_INITIALS = {{ (current_user.name|initials)|tojson }};
+  const USER_FIRST_NAME = {{ current_user.name.split(' ')[0]|tojson }};
+  const MAX = 300;
+
+  const log = document.getElementById("chat-log");
+  const form = document.getElementById("chat-form");
+  const input = document.getElementById("question");
+  const send = document.getElementById("send");
+  const counter = document.getElementById("char-count");
+  let busy = false;
+
+  function setBusy(on) {
+    busy = on;
+    send.disabled = on;
+    document.getElementById("send-label").classList.toggle("d-none", on);
+    document.getElementById("send-busy").classList.toggle("d-none", !on);
+    document.querySelectorAll(".chip").forEach(function (c) { c.disabled = on; });
+  }
+
+  function now() {
+    return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+
+  // Every message is inserted with textContent, never innerHTML, so nothing from the AI or
+  // the user can ever run as HTML/JS on this page.
+  function message(kind, text, metaText) {
+    const wrap = document.createElement("div");
+    wrap.className = "chat-msg chat-" + kind;
+    const avatar = document.createElement("span");
+    avatar.className = "ff-avatar" + (kind === "user" ? "" : " ff-avatar-bot");
+    avatar.textContent = kind === "user" ? USER_INITIALS : "FB";
+    const body = document.createElement("div");
+    body.className = "chat-body";
+    const bubble = document.createElement("div");
+    bubble.className = "chat-bubble";
+    bubble.textContent = text;
+    body.appendChild(bubble);
+    const meta = document.createElement("div");
+    meta.className = "chat-meta";
+    const metaSpan = document.createElement("span");
+    metaSpan.textContent = metaText || now();
+    meta.appendChild(metaSpan);
+    body.appendChild(meta);
+    wrap.appendChild(avatar);
+    wrap.appendChild(body);
+    log.appendChild(wrap);
+    log.scrollTop = log.scrollHeight;
+    return { wrap: wrap, meta: meta };
+  }
+
+  function addAction(meta, label, handler) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = label;
+    btn.addEventListener("click", function () { handler(btn); });
+    meta.appendChild(btn);
+  }
+
+  function typingIndicator() {
+    const wrap = document.createElement("div");
+    wrap.className = "chat-msg chat-bot";
+    const avatar = document.createElement("span");
+    avatar.className = "ff-avatar ff-avatar-bot";
+    avatar.textContent = "FB";
+    const bubble = document.createElement("div");
+    bubble.className = "chat-bubble typing";
+    bubble.setAttribute("aria-label", "FestBot is typing");
+    for (let i = 0; i < 3; i++) bubble.appendChild(document.createElement("span"));
+    wrap.appendChild(avatar);
+    wrap.appendChild(bubble);
+    log.appendChild(wrap);
+    log.scrollTop = log.scrollHeight;
+    return wrap;
+  }
+
+  function errorMessage(text, question) {
+    const m = message("error", text);
+    addAction(m.meta, "Retry", function () {
+      if (busy) return;
+      m.wrap.remove();
+      ask(question, false);
+    });
+  }
+
+  function welcome() {
+    log.replaceChildren();
+    message("bot", "Hi " + USER_FIRST_NAME + "! I can tell you about events, timings, venues, fees and " +
+      "how many seats are left right now. Try a suggestion below or type your own question.", "FestBot");
+  }
+
+  async function ask(question, echo) {
+    if (busy) return;
+    if (echo) message("user", question);
+    setBusy(true);
+    const typing = typingIndicator();
+    const controller = new AbortController();
+    const timer = setTimeout(function () { controller.abort(); }, 30000);
+    try {
+      const res = await fetch(ASK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: question }),
+        signal: controller.signal,
+      });
+      let data;
+      try { data = await res.json(); }
+      catch (e) { data = { ok: false, error: "Unexpected reply from the server. Please try again." }; }
+      typing.remove();
+      if (data.ok) {
+        // Drop markdown bold markers (**text**); still inserted as plain text.
+        const answer = data.answer.replace(/\*\*/g, "");
+        const m = message("bot", answer, "Answered by " + data.provider + " · live data at " + data.data_as_of);
+        addAction(m.meta, "Copy", function (btn) {
+          const done = function () { btn.textContent = "Copied!"; setTimeout(function () { btn.textContent = "Copy"; }, 1500); };
+          if (navigator.clipboard) navigator.clipboard.writeText(answer).then(done, done); else done();
+        });
+      } else {
+        errorMessage(data.error || "Something went wrong. Please try again.", question);
+      }
+    } catch (e) {
+      typing.remove();
+      errorMessage(e.name === "AbortError"
+        ? "FestBot took too long (30 s). Please try again."
+        : "Network error — check your connection and try again.", question);
+    } finally {
+      clearTimeout(timer);
+      setBusy(false);
+      input.focus();
+    }
+  }
+
+  function updateInput() {
+    const len = input.value.length;
+    counter.textContent = len + " / " + MAX;
+    counter.classList.toggle("near-limit", len > MAX - 30);
+    input.style.height = "auto";
+    input.style.height = Math.min(input.scrollHeight, 140) + "px";
+  }
+
+  form.addEventListener("submit", function (event) {
+    event.preventDefault();
+    if (busy) return;
+    const question = input.value.trim();
+    if (question.length < 3) {
+      errorMessage("Please type a question (at least 3 characters).", question);
+      return;
+    }
+    input.value = "";
+    updateInput();
+    ask(question, true);
+  });
+
+  input.addEventListener("input", updateInput);
+  input.addEventListener("keydown", function (event) {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      form.requestSubmit();
+    }
+  });
+
+  document.querySelectorAll(".chip").forEach(function (chip) {
+    chip.addEventListener("click", function () { ask(chip.textContent.trim(), true); });
+  });
+
+  document.getElementById("clear-chat").addEventListener("click", function () {
+    if (!busy) { welcome(); input.focus(); }
+  });
+
+  welcome();
+  input.focus();
+})();
+</script>
+{% endblock %}

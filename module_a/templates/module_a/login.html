@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}Log in{% endblock %}
+{% block content %}
+<div class="login-hero fade-up">
+  <div class="text-center mb-4">
+    <div class="display-6 fw-bold">Welcome to FestFlow</div>
+    <p class="text-muted mb-0">15 events · 3 days · 12–14 Feb 2027. Pick who you are to continue.</p>
+  </div>
+
+  {% if current_user %}
+    <div class="alert alert-info d-flex align-items-center gap-2">
+      <span class="ff-avatar">{{ current_user.name|initials }}</span>
+      <div>Logged in as <strong>{{ current_user.name }}</strong> ({{ current_user.role }}) — choose another user to switch,
+        or <a href="{{ url_for('module_a.home') }}" class="alert-link">continue</a>.</div>
+    </div>
+  {% endif %}
+
+  {% if users %}
+    <div class="card">
+      <div class="card-body p-4">
+        <form method="post" action="{{ url_for('module_a.login') }}" id="login-form">
+          <input type="hidden" name="next" value="{{ next_url }}">
+
+          <div class="row g-3 align-items-end mb-3">
+            <div class="col-md-7">
+              <label for="user-search" class="form-label fw-semibold">Quick pick</label>
+              <input type="search" id="user-search" class="form-control" placeholder="Search by name or ID (e.g. Ananya, U03)…"
+                     autocomplete="off">
+            </div>
+            <div class="col-md-5">
+              <div class="btn-group w-100" role="group" aria-label="Filter by role">
+                <input type="radio" class="btn-check" name="role-filter" id="role-all" value="all" checked>
+                <label class="btn btn-outline-primary" for="role-all">All</label>
+                <input type="radio" class="btn-check" name="role-filter" id="role-participant" value="participant">
+                <label class="btn btn-outline-primary" for="role-participant">Participants</label>
+                <input type="radio" class="btn-check" name="role-filter" id="role-organiser" value="organiser">
+                <label class="btn btn-outline-primary" for="role-organiser">Organisers</label>
+              </div>
+            </div>
+          </div>
+
+          <div class="user-grid row g-2 mb-1" id="user-grid">
+            {% for u in users %}
+              <div class="col-sm-6 col-lg-4 user-item" data-role="{{ u.role }}"
+                   data-search="{{ (u.name ~ ' ' ~ u.user_id)|lower }}">
+                <button type="button" class="user-pick {{ u.role }}" data-user-id="{{ u.user_id }}">
+                  <span class="ff-avatar">{{ u.name|initials }}</span>
+                  <span class="d-flex flex-column">
+                    <span class="fw-semibold">{{ u.name }}</span>
+                    <small>{{ u.user_id }} · {{ u.role|capitalize }}</small>
+                  </span>
+                </button>
+              </div>
+            {% endfor %}
+          </div>
+          <p class="text-muted small d-none mt-2" id="no-match">No user matches your search.</p>
+
+          <hr class="my-4">
+
+          <div class="row g-2 align-items-end">
+            <div class="col-md-8">
+              <label for="user_id" class="form-label fw-semibold">Or choose from the list</label>
+              <select class="form-select" id="user_id" name="user_id" required>
+                <option value="" selected disabled>Choose a user…</option>
+                {% for role, group in users|groupby('role') %}
+                  <optgroup label="{{ role|capitalize }}s">
+                    {% for u in group %}
+                      <option value="{{ u.user_id }}">{{ u.name }} ({{ u.user_id }})</option>
+                    {% endfor %}
+                  </optgroup>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <button type="submit" class="btn btn-primary w-100" id="login-btn">Log in</button>
+            </div>
+          </div>
+          <div class="form-text">Demo login: no password needed. Organisers manage events; participants register.</div>
+        </form>
+      </div>
+    </div>
+  {% else %}
+    <div class="alert alert-warning">
+      No users in the database. Check <code>data/users.csv</code> and run <code>flask --app app reset-db</code>.
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const form = document.getElementById("login-form");
+  if (!form) return;
+  const select = document.getElementById("user_id");
+  const search = document.getElementById("user-search");
+  const items = Array.from(document.querySelectorAll(".user-item"));
+  const noMatch = document.getElementById("no-match");
+
+  function applyFilters() {
+    const term = search.value.trim().toLowerCase();
+    const role = form.querySelector("input[name=role-filter]:checked").value;
+    let shown = 0;
+    items.forEach(function (item) {
+      const ok = (role === "all" || item.dataset.role === role) && item.dataset.search.includes(term);
+      item.classList.toggle("d-none", !ok);
+      if (ok) shown++;
+    });
+    noMatch.classList.toggle("d-none", shown > 0);
+  }
+
+  search.addEventListener("input", applyFilters);
+  form.querySelectorAll("input[name=role-filter]").forEach(function (r) { r.addEventListener("change", applyFilters); });
+
+  // Clicking a card selects that user and logs in straight away.
+  document.querySelectorAll(".user-pick").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      select.value = btn.dataset.userId;
+      document.getElementById("login-btn").disabled = true;
+      form.requestSubmit();
+    });
+  });
+
+  // Enter in the search box logs in as the only visible match.
+  search.addEventListener("keydown", function (event) {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    const visible = items.filter(function (i) { return !i.classList.contains("d-none"); });
+    if (visible.length === 1) visible[0].querySelector(".user-pick").click();
+  });
+})();
+</script>
+{% endblock %}
