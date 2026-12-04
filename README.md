@@ -48,7 +48,7 @@ Never commit `.env`.
 | Command | URL | What runs |
 |---------|-----|-----------|
 | `python app.py` | http://127.0.0.1:5000 | The full app (all merged modules) |
-| `python run_module_a.py` | http://127.0.0.1:5001 | Module A only (for testing A on its own) |
+
 
 - On first start the database `instance/festflow.db` is created and filled from `data/*.csv`.
   Restarts keep your data.
