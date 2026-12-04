@@ -1,0 +1,75 @@
+{# OWNER: B #}
+{% extends "base.html" %}
+{% block title %}Events{% endblock %}
+{% block content %}
+<h1 class="h3 page-title">Events</h1>
+<form method="get" action="{{ url_for('events.catalogue') }}" class="card card-body mb-4">
+  <div class="row g-3">
+    <div class="col-md-6">
+      <label for="q" class="form-label">Event name</label>
+      <input type="search" class="form-control" id="q" name="q" value="{{ filters.get('q', '') }}">
+    </div>
+    <div class="col-sm-6 col-md-3">
+      <label for="day" class="form-label">Date</label>
+      <select class="form-select" id="day" name="day">
+        <option value="">All dates</option>
+        {% for choice in days %}
+          <option value="{{ choice.date }}"{% if choice.date == filters.get('day') %} selected{% endif %}>{{ choice.date }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-sm-6 col-md-3">
+      <label for="category" class="form-label">Category</label>
+      <select class="form-select" id="category" name="category">
+        <option value="">All categories</option>
+        {% for choice in categories %}
+          <option value="{{ choice.category }}"{% if choice.category == filters.get('category') %} selected{% endif %}>{{ choice.category }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-12">
+      <div class="form-check">
+        <input class="form-check-input" type="checkbox" id="available" name="available" value="1"{% if filters.get('available') %} checked{% endif %}>
+        <label class="form-check-label" for="available">Only show events with seats left</label>
+      </div>
+    </div>
+    <div class="col-12 d-flex flex-wrap gap-2">
+      <button type="submit" class="btn btn-primary">Apply filters</button>
+      <a class="btn btn-outline-secondary" href="{{ url_for('events.catalogue') }}">Clear filters</a>
+    </div>
+  </div>
+</form>
+
+{% if events %}
+  <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3">
+    {% for event in events %}
+      <div class="col">
+        <article class="card h-100">
+          <div class="card-body">
+            <p class="text-muted small mb-1">{{ event.category }}</p>
+            <h2 class="h5">
+              <a class="stretched-link" href="{{ url_for('events.detail', event_id=event.event_id, **filters) }}">{{ event.event_name }}</a>
+            </h2>
+            <p class="mb-1">
+              <time datetime="{{ event.date }}">{{ event.date }}</time> · {{ event.start_time }}–{{ event.end_time }}
+            </p>
+            <p class="mb-0">{{ event.venue or 'Venue to be announced' }}</p>
+          </div>
+          <div class="card-footer bg-transparent d-flex flex-wrap align-items-center gap-2 justify-content-between">
+            <span>{% if event.fee_inr == 0 %}Free{% else %}₹{{ event.fee_inr }}{% endif %}</span>
+            {% if event.seats_left <= 0 %}
+              <span class="badge text-bg-secondary">Full · {{ event.seats_left }} seats left</span>
+            {% else %}
+              <span class="badge text-bg-success">{{ event.seats_left }} seat{{ 's' if event.seats_left != 1 }} left</span>
+            {% endif %}
+          </div>
+        </article>
+      </div>
+    {% endfor %}
+  </div>
+{% elif filters %}
+  <p class="alert alert-info">No events match your filters. <a class="alert-link" href="{{ url_for('events.catalogue') }}">Clear filters</a> to see all events.</p>
+{% else %}
+  <p class="alert alert-info">No events have been scheduled yet. Check back later.</p>
+{% endif %}
+{% endblock %}
