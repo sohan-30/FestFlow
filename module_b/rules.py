@@ -1,7 +1,8 @@
 # OWNER: B
 """Registration business rules. Successful checks return (True, "")."""
-import re
 import sqlite3
+
+from shared.db import next_id
 
 
 def check_team_size(event, member_ids):
@@ -87,15 +88,6 @@ def find_clashes(conn, user_id, event):
     ).fetchall()
 
 
-def _next_ticket_id(conn):
-    numbers = (
-        int(ticket_id[1:])
-        for (ticket_id,) in conn.execute("SELECT registration_id FROM registrations")
-        if isinstance(ticket_id, str) and re.fullmatch(r"R[0-9]+", ticket_id)
-    )
-    return f"R{max(numbers, default=0) + 1:03d}"
-
-
 def register_team(conn, event_id, leader_id, member_ids, team_name):
     """Validate and save a booking using a connection with no active transaction.
 
@@ -135,7 +127,7 @@ def register_team(conn, event_id, leader_id, member_ids, team_name):
             if clashes:
                 return False, f"{member_id} has a schedule clash with {clashes[0]['event_name']}."
 
-        ticket_id = _next_ticket_id(conn)
+        ticket_id = next_id(conn, "registrations", "registration_id", "R", 3)  # inside BEGIN IMMEDIATE
         conn.execute(
             """INSERT INTO registrations
                  (registration_id, event_id, user_id, team_name, registered_on, status)

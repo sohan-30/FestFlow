@@ -1,10 +1,10 @@
 # OWNER: B
-from flask import abort, flash, redirect, render_template, request, url_for
+from flask import abort, flash, g, redirect, render_template, request, url_for
 
-from core.auth import current_user, role_required
-from core.db import get_db
+from shared.auth import login_required, role_required
+from shared.db import get_db
 
-from . import events_bp, rules
+from . import module_b_bp, rules
 
 
 EVENTS_WITH_SEATS = """
@@ -24,7 +24,8 @@ def _catalogue_filters():
     return {name: value for name, value in filters.items() if value}
 
 
-@events_bp.route("/events")
+@module_b_bp.route("/events")
+@login_required
 @role_required("participant")
 def catalogue():
     """Show the participant catalogue with optional filters."""
@@ -53,7 +54,7 @@ def catalogue():
     days = db.execute("SELECT DISTINCT date FROM events ORDER BY date").fetchall()
     categories = db.execute("SELECT DISTINCT category FROM events ORDER BY category").fetchall()
     return render_template(
-        "events/catalogue.html", events=events, days=days, categories=categories, filters=filters
+        "module_b/catalogue.html", events=events, days=days, categories=categories, filters=filters
     )
 
 
@@ -63,7 +64,7 @@ def _render_detail(event_id, *, teammate_slots=(), team_name="", error=None):
     if event is None:
         abort(404)
 
-    leader = current_user()
+    leader = g.user
     participants = []
     if event["team_size_max"] > 1:
         participants = db.execute(
@@ -74,7 +75,7 @@ def _render_detail(event_id, *, teammate_slots=(), team_name="", error=None):
         ).fetchall()
 
     return render_template(
-        "events/detail.html",
+        "module_b/detail.html",
         event=event,
         filters=_catalogue_filters(),
         leader=leader,
@@ -85,18 +86,20 @@ def _render_detail(event_id, *, teammate_slots=(), team_name="", error=None):
     )
 
 
-@events_bp.route("/events/<event_id>")
+@module_b_bp.route("/events/<event_id>")
+@login_required
 @role_required("participant")
 def detail(event_id):
     """Show event details and current availability."""
     return _render_detail(event_id)
 
 
-@events_bp.route("/events/<event_id>/register", methods=["POST"])
+@module_b_bp.route("/events/<event_id>/register", methods=["POST"])
+@login_required
 @role_required("participant")
 def register(event_id):
     """Register the logged-in participant and their team."""
-    leader_id = current_user()["user_id"]
+    leader_id = g.user["user_id"]
     teammate_slots = [value.strip() for value in request.form.getlist("teammate_ids")]
     teammate_ids = [user_id for user_id in teammate_slots if user_id]
     member_ids = [leader_id, *teammate_ids]
@@ -105,7 +108,7 @@ def register(event_id):
     ok, result = rules.register_team(get_db(), event_id, leader_id, member_ids, team_name)
     if ok:
         flash(f"Registration confirmed. Your ticket ID is {result}.", "success")
-        return redirect(url_for("auth.my_registrations"), code=303)
+        return redirect(url_for("module_a.my_registrations"), code=303)
 
     return _render_detail(
         event_id, teammate_slots=teammate_slots, team_name=team_name, error=result
