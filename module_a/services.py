@@ -106,6 +106,16 @@ def _day_label(iso_date):
     return f"{d:%a} {d.day} {d:%b}"
 
 
+def part_of_day(start):
+    """'HH:MM' start time -> 'morning' (before 12:00), 'afternoon' (before 17:00) or 'evening'.
+    Zero-padded times compare correctly as text."""
+    if start < "12:00":
+        return "morning"
+    if start < "17:00":
+        return "afternoon"
+    return "evening"
+
+
 def _team_size(event):
     lo, hi = event["team_size_min"], event["team_size_max"]
     if hi == 1:
@@ -124,6 +134,7 @@ def build_festbot_context(conn, user_id, now):
             "day": _day_label(e["date"]),
             "start": e["start_time"],
             "end": e["end_time"],
+            "part_of_day": part_of_day(e["start_time"]),
             "venue": e["venue"],
             "seats_left": e["seats_left"],
             "capacity": e["capacity"],

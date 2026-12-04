@@ -24,11 +24,14 @@ Question from <user name>: <question, 3–300 characters>
 DATA (JSON, live at HH:MM:SS):
 {"current_time":"2027-02-12 10:05",
  "events":[{"id":"EV04","name":"GenAI Prompt Battle","category":"Technical","date":"2027-02-13",
-            "day":"Sat 13 Feb","start":"10:00","end":"12:00","venue":"Seminar Hall A",
+            "day":"Sat 13 Feb","start":"10:00","end":"12:00","part_of_day":"morning",
+            "venue":"Seminar Hall A",
             "seats_left":49,"capacity":50,"team_size":"1–2","fee_inr":100}, …all events…],
  "my_confirmed_registrations":[{"event_id":"EV11","date":"2027-02-12","start":"10:30","end":"12:30"}]}
 ```
 
+- `part_of_day` comes from the start time: before 12:00 `"morning"`, before 17:00 `"afternoon"`,
+  otherwise `"evening"`. It lets FestBot answer "what's on in the afternoon?" without guessing.
 - `team_size` is `"solo"` when the maximum is 1, otherwise `"min–max"` (or one number if min = max).
 - `my_confirmed_registrations` lets FestBot answer "what am I registered for?" and spot clashes.
 - The JSON is compact (no spaces) to keep the request small.
